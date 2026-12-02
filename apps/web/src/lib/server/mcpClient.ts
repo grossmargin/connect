@@ -61,6 +61,14 @@ export async function assertDcrSupported(url: string): Promise<void> {
   }
 }
 
+// Some servers (Ramp) return `client_secret: ""` for public clients. The SDK treats
+// any defined secret as present and picks client_secret_basic, so drop empty ones.
+function clientInfo(creds: DcrCredentials) {
+  return creds.clientSecret
+    ? { client_id: creds.clientId, client_secret: creds.clientSecret }
+    : { client_id: creds.clientId, token_endpoint_auth_method: "none" };
+}
+
 // Registers a fresh OAuth client (RFC 7591). Done via raw fetch (not the SDK)
 // so we can keep the RFC 7592 management creds the SDK drops. Returns
 // credentials without tokens. A client is short-lived: a new one is minted at
@@ -91,7 +99,7 @@ export async function registerConnection(url: string, name: string): Promise<Dcr
   return {
     authType: "DCR",
     clientId: body.client_id,
-    clientSecret: body.client_secret,
+    clientSecret: body.client_secret || undefined,
     authorizationServerUrl: d.authorizationServerUrl,
     resource: d.resource,
     scope: d.scope,
@@ -119,7 +127,7 @@ export async function buildAuthorization(conn: McpConnection, creds: DcrCredenti
   const d = await discover(conn.url);
   const { authorizationUrl, codeVerifier } = await startAuthorization(d.authorizationServerUrl, {
     metadata: d.metadata,
-    clientInformation: { client_id: creds.clientId, client_secret: creds.clientSecret },
+    clientInformation: clientInfo(creds),
     redirectUrl: callbackUrl(),
     scope: creds.scope ?? d.scope,
     state,
@@ -145,7 +153,7 @@ export async function exchangeCode(
   const d = await discover(conn.url);
   return exchangeAuthorization(d.authorizationServerUrl, {
     metadata: d.metadata,
-    clientInformation: { client_id: creds.clientId, client_secret: creds.clientSecret },
+    clientInformation: clientInfo(creds),
     authorizationCode: code,
     codeVerifier,
     redirectUri: callbackUrl(),
@@ -177,7 +185,7 @@ export async function ensureAccessToken(
   const d = await discover(conn.url);
   const tokens = await refreshAuthorization(d.authorizationServerUrl, {
     metadata: d.metadata,
-    clientInformation: { client_id: creds.clientId, client_secret: creds.clientSecret },
+    clientInformation: clientInfo(creds),
     refreshToken: creds.refreshToken,
     fetchFn: timeoutFetch,
   });

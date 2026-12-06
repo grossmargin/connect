@@ -10,7 +10,7 @@ import { publicServiceConfig } from "@/lib/server/serviceConnections";
 import { connectionState } from "@/lib/isomorphic/serviceConnectionTypes";
 
 // Live health checks for MCP connections, service connections and NANGO credentials. Used by the
-// hourly cron and the Connection Statuses page.
+// hourly cron and the team home page (Connection Status).
 
 const CHECK_TIMEOUT_MS = 30_000;
 const CONCURRENCY = 8;
@@ -213,6 +213,26 @@ export async function checkTeamHealth(teamId: string): Promise<TeamHealth> {
     mapLimit(creds, CONCURRENCY, checkNango),
   ]);
   return { teamId, mcp, services, nango, checkedAt: new Date().toISOString() };
+}
+
+export type HealthKind = "mcp" | "service" | "nango";
+export type ItemHealth = McpHealth | ServiceHealth | NangoHealth;
+
+// Checks one item of the team. Null when it is not in the team.
+export async function checkTeamItem(teamId: string, kind: HealthKind, id: string): Promise<ItemHealth | null> {
+  if (kind === "mcp") {
+    const conn = await prisma.mcpConnection.findFirst({ where: { id, teamId } });
+    return conn && checkMcp(conn);
+  }
+  if (kind === "service") {
+    const conn = await prisma.serviceConnection.findFirst({ where: { id, teamId } });
+    return conn && checkService(conn);
+  }
+  const cred = await prisma.credential.findFirst({
+    where: { id, type: "NANGO", vault: { teamId } },
+    select: nangoCredSelect,
+  });
+  return cred && checkNango(cred);
 }
 
 // Checks every team. Teams run one after another; items inside a team run in parallel.

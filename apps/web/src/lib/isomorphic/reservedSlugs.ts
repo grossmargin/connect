@@ -28,6 +28,7 @@ export function isReservedSlug(slug: string): boolean {
 // Second-segment names under /[teamSlug] that are UI pages, so a published-scope
 // slug must not collide with them (a scope is served at /[teamSlug]/[slug]).
 export const TEAM_SUBROUTES = new Set([
+  "credentials",
   "vaults",
   "mcp-connections",
   "service-connections",

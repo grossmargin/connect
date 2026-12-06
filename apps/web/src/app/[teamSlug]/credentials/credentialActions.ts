@@ -39,7 +39,7 @@ async function reqCtx() {
 
 async function revalidateTeam(teamId: string) {
   const t = await prisma.team.findUnique({ where: { id: teamId }, select: { slug: true } });
-  if (t) revalidatePath(`/${t.slug}`);
+  if (t) revalidatePath(`/${t.slug}/credentials`);
 }
 
 // The vault new credentials are stored in: the team's oldest, created on first use.

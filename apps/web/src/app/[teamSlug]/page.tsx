@@ -1,29 +1,55 @@
-import { notFound } from "next/navigation";
 import { prisma } from "@/lib/server/db";
-import { getTeamBySlug } from "@/lib/server/team";
-import type { CredentialType } from "@/lib/isomorphic/dbEnums";
-import { CredentialsList } from "./CredentialsList";
+import { requireTeam } from "@/lib/server/team";
+import { StatusBoard, type StatusItem } from "./StatusBoard";
 
+// Team home: every connection, listed at once. The client then tests each one.
 export default async function TeamHomePage({ params }: { params: Promise<{ teamSlug: string }> }) {
   const { teamSlug } = await params;
-  const team = await getTeamBySlug(teamSlug);
-  if (!team) notFound();
+  const team = await requireTeam(teamSlug);
 
-  // All team credentials in one list; the vault each row sits in is ignored.
-  const rows = await prisma.credential.findMany({
-    where: { vault: { teamId: team.id } },
-    orderBy: { name: "asc" },
-  });
+  const [mcp, services, nango] = await Promise.all([
+    prisma.mcpConnection.findMany({
+      where: { teamId: team.id },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, url: true, authType: true },
+    }),
+    prisma.serviceConnection.findMany({
+      where: { teamId: team.id },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, slug: true, type: true },
+    }),
+    prisma.credential.findMany({
+      where: { type: "NANGO", vault: { teamId: team.id } },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true },
+    }),
+  ]);
 
-  return (
-    <CredentialsList
-      credentials={rows.map((c) => ({
-        id: c.id,
-        name: c.name,
-        description: c.description,
-        type: c.type as CredentialType,
-        credentialRef: (c.credentialRef as { connectionId?: string; providerConfigKey?: string } | null) ?? null,
-      }))}
-    />
-  );
+  const items: StatusItem[] = [
+    ...mcp.map((c) => ({
+      kind: "mcp" as const,
+      id: c.id,
+      name: c.name,
+      detail: c.authType === "STDIO" ? "Local MCP" : hostOf(c.url),
+      oauth: c.authType === "DCR",
+    })),
+    ...services.map((c) => ({
+      kind: "service" as const,
+      id: c.id,
+      name: c.name,
+      detail: `${c.type} · ${c.slug}`,
+      oauth: true,
+    })),
+    ...nango.map((c) => ({ kind: "nango" as const, id: c.id, name: c.name, detail: "Nango credential", oauth: false })),
+  ];
+
+  return <StatusBoard items={items} />;
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
 }

@@ -140,11 +140,14 @@ export function ServiceConnectionsTable({
       align: "right",
       render: (_, row) => (
         <span className="inline-flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-          {row.state !== "CONNECTED" || row.lastTestOk === false ? (
-            <Button size="small" type="primary" icon={<LinkOutlined />} href={connectHref(row.id)}>
-              {row.state === "NOT_CONNECTED" ? "Connect" : "Reconnect"}
-            </Button>
-          ) : null}
+          <Button
+            size="small"
+            type={row.state !== "CONNECTED" || row.lastTestOk === false ? "primary" : "default"}
+            icon={<LinkOutlined />}
+            href={connectHref(row.id)}
+          >
+            {row.state === "NOT_CONNECTED" ? "Connect" : "Reconnect"}
+          </Button>
           {row.state !== "NOT_CONNECTED" && (
             <Tooltip title="Test">
               <Button

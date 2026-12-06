@@ -1,7 +1,15 @@
 "use client";
 
-import { App, Avatar, Button, Card, Empty, Typography } from "antd";
-import { ApiOutlined, CloudServerOutlined, KeyOutlined, LinkOutlined, LoadingOutlined, ReloadOutlined } from "@ant-design/icons";
+import { App, Avatar, Button, Card, Empty, Modal, Tooltip } from "antd";
+import {
+  ApiOutlined,
+  CloudServerOutlined,
+  ExclamationCircleOutlined,
+  KeyOutlined,
+  LinkOutlined,
+  LoadingOutlined,
+  ReloadOutlined,
+} from "@ant-design/icons";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { startAuthorize } from "./mcp-connections/actions";
@@ -125,6 +133,7 @@ function StatusRow({
   const { teamId, teamSlug } = useCurrentTeam();
   const { message } = App.useApp();
   const [redirecting, setRedirecting] = useState(false);
+  const [errorOpen, setErrorOpen] = useState(false);
   const pill = PILL[result.status];
   const href =
     item.kind === "mcp"
@@ -146,12 +155,30 @@ function StatusRow({
     } else window.location.href = r.url;
   };
 
-  const info =
-    result.status === "ok"
-      ? [result.summary, result.toolCount != null && `${result.toolCount} tools`, result.durationMs != null && `${result.durationMs} ms`]
-          .filter(Boolean)
-          .join(" · ")
-      : null;
+  const needsAction = result.status === "error" || result.status === "skipped";
+  const connectLabel = result.status === "skipped" ? "Connect" : "Reconnect";
+
+  // Second line of the status cell. Always one line high, so the row height
+  // does not change when a test ends.
+  let line: React.ReactNode = "\u00a0";
+  if (result.status === "ok") {
+    line = [result.summary, result.toolCount != null && `${result.toolCount} tools`, result.durationMs != null && `${result.durationMs} ms`]
+      .filter(Boolean)
+      .join(" · ");
+  } else if (result.status === "error") {
+    line = (
+      <button
+        type="button"
+        onClick={() => setErrorOpen(true)}
+        className="inline-flex max-w-full cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-red-600 underline decoration-dotted underline-offset-2 hover:text-red-700"
+      >
+        <ExclamationCircleOutlined className="flex-none" />
+        <span className="truncate">View error</span>
+      </button>
+    );
+  } else if (result.status === "skipped" && result.error) {
+    line = result.error;
+  }
 
   return (
     <li className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-4">
@@ -165,38 +192,56 @@ function StatusRow({
         </div>
       </div>
 
-      <div className="flex min-w-0 flex-col items-start gap-1 sm:w-64">
-        <span className="inline-flex items-center gap-2">
+      <div className="flex min-w-0 flex-col items-start gap-1 sm:w-64 sm:flex-none">
+        <span className="inline-flex h-[22px] items-center gap-2">
           <StatusPill tone={pill.tone} label={pill.label} />
           {result.status === "testing" && <LoadingOutlined className="text-xs text-gray-400" />}
         </span>
-        {info && <span className="text-xs text-gray-400">{info}</span>}
-        {result.status !== "testing" && result.error && (
-          <Typography.Paragraph
-            className="!mb-0 max-w-full break-words text-xs !text-red-600"
-            ellipsis={{ rows: 2, expandable: true }}
-          >
-            {result.error}
-          </Typography.Paragraph>
-        )}
+        <span className="block h-4 max-w-full truncate text-xs leading-4 text-gray-400">{line}</span>
       </div>
 
-      <div className="flex flex-none items-center gap-1 sm:justify-end">
+      <div className="flex w-20 flex-none items-center gap-1 sm:justify-end">
         {item.oauth && (
-          <Button
-            size="small"
-            type={result.status === "error" || result.status === "skipped" ? "primary" : "default"}
-            icon={<LinkOutlined />}
-            loading={redirecting}
-            onClick={reconnect}
-          >
-            {result.status === "skipped" ? "Connect" : "Reconnect"}
-          </Button>
+          <Tooltip title={connectLabel}>
+            <Button
+              type={needsAction ? "primary" : "text"}
+              icon={<LinkOutlined />}
+              loading={redirecting}
+              onClick={reconnect}
+              aria-label={connectLabel}
+            />
+          </Tooltip>
         )}
-        <Button size="small" type="text" icon={<ReloadOutlined />} disabled={result.status === "testing"} onClick={onTest}>
-          Test
-        </Button>
+        <Tooltip title="Test">
+          <Button
+            type="text"
+            icon={<ReloadOutlined />}
+            disabled={result.status === "testing"}
+            onClick={onTest}
+            aria-label="Test"
+          />
+        </Tooltip>
       </div>
+
+      <Modal
+        title={`${item.name}: test failed`}
+        open={errorOpen}
+        onCancel={() => setErrorOpen(false)}
+        footer={[
+          <Button key="close" onClick={() => setErrorOpen(false)}>
+            Close
+          </Button>,
+          item.oauth && (
+            <Button key="reconnect" type="primary" icon={<LinkOutlined />} loading={redirecting} onClick={reconnect}>
+              Reconnect
+            </Button>
+          ),
+        ]}
+      >
+        <pre className="m-0 max-h-[60vh] overflow-auto whitespace-pre-wrap break-words rounded bg-gray-50 p-3 text-xs text-red-700">
+          {result.status === "error" ? result.error : ""}
+        </pre>
+      </Modal>
     </li>
   );
 }
